@@ -1,0 +1,68 @@
+:root{--papier:#fbf9f2;--tinte:#17303f;--leise:#566b77;--linie:#d5d8d0;--wasser:#d3e6ec;--land:#f3ecd6;--kueste:#a99f7f;--akzent:#a3195b;--akzent-text:#fff;--feld:#eeede3;--schatten:0 1px 2px #17303f33,0 6px 20px #17303f24;color-scheme:light}
+:root.nacht{--papier:#131c22;--tinte:#e3dccb;--leise:#9aa6a6;--linie:#2d3a42;--wasser:#0b1216;--land:#1d262a;--kueste:#4a5552;--akzent:#e8799f;--akzent-text:#1b0d13;--feld:#1f2b33;--schatten:0 6px 20px #0009;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden}
+body,.leaflet-container{font:400 16px/1.4 "Barlow Semi Condensed",system-ui,sans-serif;color:var(--tinte)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid var(--akzent);outline-offset:2px}
+#karte{position:fixed;inset:0;background:var(--wasser);z-index:0}
+#schiffe{position:absolute;inset:0;z-index:450;pointer-events:none}
+.leaflet-container.treffer{cursor:pointer}
+.leaflet-control-attribution{background:var(--papier)!important;color:var(--leise);font-size:12px!important}
+.leaflet-control-attribution a{color:inherit}
+.leaflet-control-scale-line{background:var(--papier);color:var(--tinte);border-color:var(--tinte);text-shadow:none}
+.flaeche{background:var(--papier);border-radius:6px;box-shadow:var(--schatten)}
+#links{position:fixed;z-index:10;top:calc(12px + env(safe-area-inset-top));left:12px;bottom:12px;width:340px;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+#links>*{pointer-events:auto}
+#kopf{padding:12px 14px;flex:none}
+#kopf h1{font-size:22px;line-height:1.1;margin:0;font-weight:600}
+#stand{display:flex;gap:7px;align-items:baseline;color:var(--leise);font-size:15px;margin:3px 0 10px;font-variant-numeric:tabular-nums}
+#stand i{width:9px;height:9px;border-radius:50%;background:#c98a00;flex:none}
+#stand.live i{background:#1c9a5b}#stand.fehler i{background:#d0342c}
+#suche{width:100%;height:44px;padding:0 12px;border:1px solid var(--linie);border-radius:4px;background:var(--feld)}
+#suche::placeholder{color:var(--leise);opacity:1}
+#treffer{margin:8px -6px -4px;max-height:290px;overflow:auto}
+#treffer button{display:flex;width:100%;min-height:44px;align-items:center;justify-content:space-between;gap:10px;padding:5px 8px;text-align:left;border-radius:4px}
+#treffer button:hover{background:var(--feld)}#treffer span{color:var(--leise);font-size:14px;white-space:nowrap}
+#treffer p{margin:6px 8px;color:var(--leise)}
+#schiff{overflow:auto;padding:14px;min-height:0}
+#schiff header{display:flex;gap:8px;justify-content:space-between;align-items:flex-start}
+#schiff h2{margin:0;font-size:25px;line-height:1.1;font-weight:600;overflow-wrap:anywhere}
+#art{margin:3px 0 0;color:var(--leise)}
+#art i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+#zu{width:44px;height:44px;margin:-10px -10px 0 0;font-size:26px;line-height:1;flex:none}
+.werte{display:grid;grid-template-columns:1fr 1fr 1fr;border-block:1px solid var(--linie);margin:12px 0;padding:8px 0}
+.werte div+div{border-left:1px solid var(--linie);padding-left:12px}
+.werte dt{font-size:14px;color:var(--leise)}.werte dd{margin:0;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.werte small{font-size:14px;font-weight:400}
+dl{margin:0}.liste div{display:flex;justify-content:space-between;gap:14px;padding:3px 0}
+.liste dt{color:var(--leise);flex:none}.liste dd{margin:0;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#schiff h3{font-size:16px;font-weight:600;margin:14px 0 2px}
+.taten{display:flex;gap:8px;margin-top:14px}
+.taten>*{flex:1;min-height:44px;display:grid;place-items:center;border:1px solid var(--linie);border-radius:4px;color:inherit;text-decoration:none}
+.taten [aria-pressed=true]{background:var(--akzent);color:var(--akzent-text);border-color:var(--akzent)}
+#knoepfe{position:fixed;z-index:9;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;flex-direction:column;overflow:hidden}
+#knoepfe button{width:44px;height:44px;display:grid;place-items:center}
+#knoepfe button+button{border-top:1px solid var(--linie)}
+#knoepfe button:hover{background:var(--feld)}#knoepfe [aria-pressed=true]{color:var(--akzent)}
+#knoepfe svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#filter{position:fixed;z-index:9;right:12px;bottom:32px;padding:8px;width:216px}
+#filter button{display:flex;width:100%;min-height:34px;align-items:center;gap:9px;padding:2px 8px;border-radius:4px;text-align:left}
+#filter button:hover{background:var(--feld)}
+#filter i{width:12px;height:12px;border-radius:2px;flex:none;border:2px solid var(--f);background:var(--f)}
+#filter [aria-pressed=false]{color:var(--leise)}#filter [aria-pressed=false] i{background:none}
+#filter b{margin-left:auto;font-weight:400;font-variant-numeric:tabular-nums;color:var(--leise)}
+#filter .fahrend{border-top:1px solid var(--linie);margin-top:4px;border-radius:0}
+#hinweis{position:fixed;z-index:8;left:50%;top:76px;transform:translateX(-50%);padding:10px 14px;display:flex;gap:12px;align-items:center;max-width:min(430px,calc(100vw - 24px))}
+#hinweis button{color:var(--akzent);font-weight:600;min-height:44px;flex:none}
+#knoepfe #filterauf{display:none}
+@media(max-width:760px){
+#links{display:contents}
+#kopf{position:fixed;z-index:10;top:calc(8px + env(safe-area-inset-top));left:8px;right:64px;padding:8px 10px}
+#kopf h1{display:none}#stand{margin:0 0 6px}
+#knoepfe{right:8px;top:calc(8px + env(safe-area-inset-top))}
+#schiff{position:fixed;z-index:12;left:0;right:0;bottom:0;max-height:52dvh;border-radius:10px 10px 0 0;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+#knoepfe #filterauf{display:grid}#filter{display:none;right:8px;bottom:28px}#filter.offen{display:block}#filter button{min-height:44px}
+#hinweis{top:auto;bottom:40px;width:calc(100vw - 24px);justify-content:space-between}
+}
