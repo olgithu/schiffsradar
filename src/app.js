@@ -401,7 +401,7 @@ $('ganz').onclick = () => {
   folgen = false; $('folgen').setAttribute('aria-pressed', false);
   const handy = innerWidth <= 760; if (handy) tafelZu();      // auf dem Handy Platz für die Karte machen
   const p = [[s.lat, s.lon], ...(reise.stuecke || []).flat(), ...(reise.weg?.punkte || [])].map(q => [q[0], q[1]]);
-  karte.fitBounds(L.latLngBounds(p), { paddingTopLeft: handy ? [30, 170] : [380, 50], paddingBottomRight: handy ? [70, 60] : [250, 50], maxZoom: 13 });
+  karte.fitBounds(L.latLngBounds(p), { paddingTopLeft: handy ? [30, 70] : [380, 50], paddingBottomRight: handy ? [70, 60] : [90, 50], maxZoom: 13 });
 };
 
 /* ---------- Schiffstafel ---------- */
@@ -414,7 +414,7 @@ function waehlen(mmsi, hin) {
   if (reise?.mmsi !== mmsi || reise.fehler) reise = null;
   const s = mmsi && schiffe.get(mmsi); if (!s) return;
   $('schiff').scrollTop = 0; tafel(); seegang(s, seeNr); if (!reise) reiseLaden(s);
-  $('filter').classList.remove('offen'); $('filterauf').setAttribute('aria-expanded', false);
+  menue(null);
   if (hin) zeige(s, Math.max(karte.getZoom(), 11));
 }
 // Schiff in den freien Kartenteil rücken, auf dem Handy über die Tafel
@@ -500,7 +500,6 @@ for (const [k, [titel, farbe]] of Object.entries(ARTEN)) {
   i.style.setProperty('--f', 'var(--akzent)'); b.append(i, 'Nur fahrende Schiffe'); b.setAttribute('aria-pressed', nurFahrend);
   b.onclick = () => { nurFahrend = !nurFahrend; b.setAttribute('aria-pressed', nurFahrend); merke('fahrend', nurFahrend); neuZeichnen = true; };
   $('filter').append(b); }
-$('filterauf').onclick = () => { tafelZu(); $('filterauf').setAttribute('aria-expanded', $('filter').classList.toggle('offen')); anzeigen(); };
 $('plus').onclick = () => karte.zoomIn(); $('minus').onclick = () => karte.zoomOut();
 $('nacht').onclick = () => { nacht = !nacht; merke('nacht', nacht); ansicht(); };
 const zeichenAn = an => { an ? seezeichen.addTo(karte) : seezeichen.remove(); $('zeichen').setAttribute('aria-pressed', an); merke('zeichen', an); };
@@ -540,12 +539,19 @@ navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (p.state ==
 let hinweisTat = null, weitOk = false, bewegt = Date.now();
 karte.on('moveend', () => { bewegt = Date.now(); });
 const zu = o => { tafelZu(); folgen = false; $('folgen').setAttribute('aria-pressed', false); karte.setView(o.mitte, o.zoom); };
-const orteAuf = an => { $('orte').hidden = !an; $('gebiet').setAttribute('aria-expanded', an); };
-$('gebiet').onclick = () => orteAuf($('orte').hidden);
-$('kanaren').onclick = () => { orteAuf(false); zu(KANAREN); };
-$('ostsee').onclick = () => { orteAuf(false); zu(OSTSEE); };
-addEventListener('pointerdown', e => { if (!e.target.closest('#orte,#gebiet')) orteAuf(false); });
-addEventListener('keydown', e => { if (e.key === 'Escape') orteAuf(false); });
+// Ausklappmenüs der Seitenleiste: höchstens eines offen, ein Klick daneben fährt es ein
+const MENUES = { lupe: 'suchmenue', gebiet: 'orte', filterauf: 'filter' };
+function menue(auf) {
+  for (const k in MENUES) { $(MENUES[k]).hidden = k !== auf; $(k).setAttribute('aria-expanded', k === auf); }
+}
+for (const k in MENUES) $(k).onclick = () => {
+  menue($(MENUES[k]).hidden ? k : null);
+  if (k === 'lupe' && !$('suchmenue').hidden) $('suche').focus();
+};
+$('kanaren').onclick = () => { menue(null); zu(KANAREN); };
+$('ostsee').onclick = () => { menue(null); zu(OSTSEE); };
+addEventListener('pointerdown', e => { if (!e.target.closest('#suchmenue,#orte,#filter,#lupe,#gebiet,#filterauf')) menue(null); });
+addEventListener('keydown', e => { if (e.key === 'Escape') menue(null); });
 $('hinweis').querySelector('button').onclick = () => hinweisTat?.();
 function anzeigen() {
   const b = karte.getBounds(), n = {}; let alle = 0, imBild = 0;
