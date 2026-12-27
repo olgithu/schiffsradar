@@ -10,6 +10,7 @@ button{cursor:pointer;border:0;background:none}
 #schiffe{position:absolute;inset:0;z-index:450;pointer-events:none}
 .leaflet-container.treffer{cursor:pointer}
 .leaflet-control-attribution{background:var(--papier)!important;color:var(--leise);font-size:12px!important}
+.leaflet-control-attribution{max-height:42px;overflow:auto}.leaflet-control-attribution i{font-style:normal}
 .leaflet-control-attribution a{color:inherit}
 .leaflet-control-scale-line{background:var(--papier);color:var(--tinte);border-color:var(--tinte);text-shadow:none}
 .flaeche{background:var(--papier);border-radius:6px;box-shadow:var(--schatten)}
@@ -22,6 +23,9 @@ button{cursor:pointer;border:0;background:none}
 #stand.live i{background:#1c9a5b}#stand.fehler i{background:#d0342c}
 #suche{width:100%;height:44px;padding:0 12px;border:1px solid var(--linie);border-radius:4px;background:var(--feld)}
 #suche::placeholder{color:var(--leise);opacity:1}
+#orte{display:flex;gap:8px;margin-top:8px}
+#orte button{flex:1;min-height:44px;border:1px solid var(--linie);border-radius:4px}
+#orte button:hover{background:var(--feld)}
 #treffer{margin:8px -6px -4px;max-height:290px;overflow:auto}
 #treffer button{display:flex;width:100%;min-height:44px;align-items:center;justify-content:space-between;gap:10px;padding:5px 8px;text-align:left;border-radius:4px}
 #treffer button:hover{background:var(--feld)}#treffer span{color:var(--leise);font-size:14px;white-space:nowrap}

@@ -4,7 +4,9 @@ const $ = id => document.getElementById(id);
 const REST = 'https://meri.digitraffic.fi/api/ais/v1';
 const MQTT_URL = 'wss://meri.digitraffic.fi:443/mqtt';
 const MAX_ALTER = 30 * 60e3;          // ältere Positionen verschwinden von der Karte
-const OSTSEE = { mitte: [59.7, 22.5], zoom: 7 };
+const OW_URL = 'wss://ais.openwaters.io/v1/stream';
+const OW_FLAECHE = 95;                 // ohne Schlüssel sind 100 Quadratgrad je Abo erlaubt
+const KANAREN = { mitte: [28.3, -15.8], zoom: 8 }, OSTSEE = { mitte: [59.7, 22.5], zoom: 7 };
 const ARTEN = {
   fracht: ['Fracht', '#1f8a4c'], tanker: ['Tanker', '#d23b2f'], passagier: ['Passagier', '#2467c9'],
   fischer: ['Fischerei', '#c77700'], arbeit: ['Arbeitsschiffe', '#0f8f9c'],
@@ -75,7 +77,7 @@ function koppeln(s, jetzt) {
 }
 
 /* ---------- Quelle 1: Digitraffic (Ostsee, ohne Schlüssel) ---------- */
-let mqttLive = false, abrufOk = false, fehler = false, weltweit = false;
+let mqttLive = false, abrufOk = false, fehler = false;
 const digiStamm = v => ({ name: sauber(v.name), ruf: sauber(v.callSign), imo: v.imo || undefined, typ: v.shipType ?? v.type,
   ziel: sauber(v.destination), tief: v.draught > 0 ? v.draught / 10 : undefined, eta: etaBits(v.eta),
   masse: masse(v.referencePointA ?? v.refA, v.referencePointB ?? v.refB, v.referencePointC ?? v.refC, v.referencePointD ?? v.refD) });
@@ -118,41 +120,73 @@ function mqttStart() {
   });
 }
 
-/* ---------- Quelle 2: aisstream.io (weltweit) über server.mjs ---------- */
-let strom = null, stromTakt = 0;
-function weltStrom() {
-  if (!weltweit) return;
-  clearTimeout(stromTakt);
-  stromTakt = setTimeout(() => {
-    strom?.close();
-    const b = karte.getBounds().pad(.15), k = (n, m) => Math.max(-m, Math.min(m, n)).toFixed(3);
-    strom = new EventSource(`/api/strom?box=${k(b.getSouth(), 90)},${k(b.getWest(), 180)},${k(b.getNorth(), 90)},${k(b.getEast(), 180)}`);
-    strom.onmessage = e => { for (const m of JSON.parse(e.data)) weltMeldung(m); };
-  }, 1500);
+/* ---------- Quelle 2: Open Waters AIS (Kanaren und weltweit, ohne Schlüssel) ---------- */
+let ow = null, owLive = false, owKasten = null, owTakt = 0, owPause = 8000, weitweg = false;
+const flaeche = k => (k[2] - k[0]) * (k[3] - k[1]);
+// Kartenausschnitt als [Süd, West, Nord, Ost]; zu große Ausschnitte schrumpfen um die Kartenmitte.
+function kasten(rand) {
+  const b = karte.getBounds().pad(rand), m = karte.getCenter();
+  const c = (n, g) => Math.max(-g, Math.min(g, n));
+  let k = [c(b.getSouth(), 85), c(b.getWest(), 180), c(b.getNorth(), 85), c(b.getEast(), 180)];
+  const f = Math.sqrt(OW_FLAECHE / flaeche(k));
+  if (f < 1) k = [m.lat + (k[0] - m.lat) * f, m.lng + (k[1] - m.lng) * f, m.lat + (k[2] - m.lat) * f, m.lng + (k[3] - m.lng) * f];
+  return k.map(n => +n.toFixed(3));
 }
-function weltMeldung(m) {
-  const meta = m.MetaData || {}, d = m.Message?.[m.MessageType]; if (!d) return;
-  const mmsi = String(meta.MMSI ?? d.UserID);
-  if (meta.ShipName) stammdaten(mmsi, { name: sauber(meta.ShipName) });
-  if (d.Latitude != null) position(mmsi, { lat: d.Latitude, lon: d.Longitude, sog: d.Sog, cog: d.Cog, hdg: d.TrueHeading, nav: d.NavigationalStatus, zeit: Date.now() });
-  if (m.MessageType === 'ShipStaticData') {
-    const x = d.Dimension || {}, e = d.Eta || {};
-    stammdaten(mmsi, { name: sauber(d.Name), ruf: sauber(d.CallSign), imo: d.ImoNumber || undefined, typ: d.Type, ziel: sauber(d.Destination),
+function owAbo() {
+  const b = karte.getBounds();
+  weitweg = flaeche([b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]) > OW_FLAECHE * 3;
+  clearTimeout(owTakt);
+  owTakt = setTimeout(() => {
+    if (ow?.readyState !== 1) return;
+    const s = kasten(0), a = owKasten;
+    if (a && s[0] >= a[0] && s[1] >= a[1] && s[2] <= a[2] && s[3] <= a[3]) return;   // schon abonniert
+    owKasten = kasten(.3);
+    if (!(flaeche(owKasten) > 0)) { owKasten = null; return; }
+    ow.send(JSON.stringify({ type: 'subscribe', bbox: [owKasten], snapshot: true }));
+  }, 1000);
+}
+function owStart() {
+  ow = new WebSocket(OW_URL);
+  ow.onopen = () => { owLive = true; owKasten = null; owAbo(); anzeigen(); };
+  ow.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.type === 'event') { owPause = 8000; owMeldung(m); }
+    else if (m.type === 'error') console.warn('Open Waters:', m);
+  };
+  ow.onclose = () => { owLive = false; anzeigen(); setTimeout(owStart, owPause); owPause = Math.min(owPause * 2, 120e3); };
+}
+function owMeldung(m) {
+  const d = m.message; if (!d) return;
+  const mmsi = String(m.mmsi);
+  if (/PositionReport$|^LongRange/.test(m.msg_type))
+    position(mmsi, { lat: d.Latitude, lon: d.Longitude, sog: d.Sog, cog: d.Cog, hdg: d.TrueHeading, nav: d.NavigationalStatus, zeit: Date.parse(m.time) });
+  const x = d.Dimension || {}, e = d.Eta || {}, B = d.ReportB || {};
+  if (m.msg_type === 'ShipStaticData')
+    stammdaten(mmsi, { name: sauber(d.Name), ruf: sauber(d.CallSign), imo: d.ImoNumber || undefined, typ: d.Type || undefined, ziel: sauber(d.Destination),
       tief: d.MaximumStaticDraught || undefined, eta: eta(e.Month, e.Day, e.Hour, e.Minute), masse: masse(x.A, x.B, x.C, x.D) });
-  } else if (m.MessageType === 'StaticDataReport' && d.ReportB?.Valid) stammdaten(mmsi, { typ: d.ReportB.ShipType, ruf: sauber(d.ReportB.CallSign) });
-  neuZeichnen = true;
+  else if (m.msg_type === 'ExtendedClassBPositionReport')
+    stammdaten(mmsi, { name: sauber(d.Name), typ: d.Type || undefined, masse: masse(x.A, x.B, x.C, x.D) });
+  else if (m.msg_type === 'StaticDataReport') {
+    if (d.ReportA?.Valid) stammdaten(mmsi, { name: sauber(d.ReportA.Name) });
+    if (B.Valid) { const y = B.Dimension || {}; stammdaten(mmsi, { typ: B.ShipType || undefined, ruf: sauber(B.CallSign), masse: masse(y.A, y.B, y.C, y.D) }); }
+  }
+  nennen(m.attribution); neuZeichnen = true;
 }
-async function weltPruefen() {
-  if (!location.protocol.startsWith('http')) return;
-  try { weltweit = (await json('/api/status')).weltweit === true; } catch { return; }
-  weltStrom(); anzeigen();
+// Open Waters verlangt, die Herkunft der gezeigten Meldungen zu nennen.
+const genannt = new Set();
+function nennen(t) {
+  t = String(t || '').replace(/^Open Waters AIS \([^)]*\)\.?\s*/, '');
+  if (!t || genannt.has(t) || genannt.size > 12) return;
+  genannt.add(t);
+  const e = document.createElement('i'); e.textContent = t;
+  karte.attributionControl.addAttribution(e.innerHTML);
 }
 
 /* ---------- Karte ---------- */
-const blick = hole('blick', OSTSEE);
+const blick = hole('blick', KANAREN);
 const karte = L.map('karte', { zoomControl: false, minZoom: 2, maxZoom: 18, worldCopyJump: true }).setView(blick.mitte, blick.zoom);
 karte.attributionControl.setPrefix('');
-karte.attributionControl.addAttribution('Schiffe: Fintraffic / digitraffic.fi (CC BY 4.0) · Seegang: Open-Meteo · Karte: <a href="https://openfreemap.org">OpenFreeMap</a>, © OpenMapTiles, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
+karte.attributionControl.addAttribution('Schiffe: <a href="https://openwaters.io/ais/">Open Waters AIS</a>, Fintraffic / digitraffic.fi (CC BY 4.0) · Seegang: Open-Meteo · Karte: <a href="https://openfreemap.org">OpenFreeMap</a>, © OpenMapTiles, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
 L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(karte);
 // Eingebaute Küstenlinie: bleibt sichtbar, falls die Grundkarte nicht lädt.
 karte.createPane('kueste').style.zIndex = 150;
@@ -247,7 +281,7 @@ let letzte = 0;
 karte.on('move zoom resize viewreset', zeichnen);
 karte.on('zoomanim', () => { zoomt = true; zeichnen(); });
 karte.on('zoomend', () => { zoomt = false; zeichnen(); });
-karte.on('moveend', () => { const c = karte.getCenter(); merke('blick', { mitte: [c.lat, c.lng], zoom: karte.getZoom() }); weltStrom(); anzeigen(); });
+karte.on('moveend', () => { const c = karte.getCenter(); merke('blick', { mitte: [c.lat, c.lng], zoom: karte.getZoom() }); owAbo(); anzeigen(); });
 karte.on('dragstart', () => { if (folgen) { folgen = false; $('folgen').setAttribute('aria-pressed', false); } });
 
 function trefferBei(p, r) {
@@ -364,7 +398,10 @@ let ortFehler = 0;
 $('ort').onclick = () => karte.locate({ setView: true, maxZoom: 11, timeout: 10000 });
 karte.on('locationerror', () => { ortFehler = Date.now() + 6000; anzeigen(); });
 
-let hinweisTat = null;
+let hinweisTat = null, weitOk = false, bewegt = Date.now();
+karte.on('moveend', () => { bewegt = Date.now(); });
+const zu = o => { waehlen(null); karte.setView(o.mitte, o.zoom); };
+$('kanaren').onclick = () => zu(KANAREN); $('ostsee').onclick = () => zu(OSTSEE);
 $('hinweis').querySelector('button').onclick = () => hinweisTat?.();
 function anzeigen() {
   const b = karte.getBounds(), n = {}; let alle = 0, imBild = 0;
@@ -373,13 +410,14 @@ function anzeigen() {
     alle++; n[art(s)] = (n[art(s)] || 0) + 1; if (b.contains([s.lat, s.lon])) imBild++;
   }
   for (const k in zaehler) zaehler[k].textContent = zahl(n[k] || 0);
-  const live = mqttLive || abrufOk || strom?.readyState === 1;
+  const live = mqttLive || abrufOk || owLive;
   $('stand').className = live ? 'live' : fehler ? 'fehler' : '';
   $('stand').lastChild.textContent = alle ? `${zahl(alle)} ${alle === 1 ? 'Schiff' : 'Schiffe'}, ${zahl(imBild)} im Bild${live ? '' : ' (Verbindung verloren)'}` : fehler && !live ? 'Keine Verbindung' : live ? 'Warte auf Meldungen …' : 'Verbinde …';
   let h = null;
   if (ortFehler > Date.now()) h = ['Dein Standort ist nicht verfügbar. Prüfe die Standortfreigabe im Browser.', 'OK', () => { ortFehler = 0; anzeigen(); }];
   else if (fehler && !live) h = ['Die Schiffsdaten sind gerade nicht erreichbar.', 'Neu laden', laden];
-  else if (alle && !imBild && !weltweit) h = ['Die freie Datenquelle deckt nur die nördliche Ostsee ab.', 'Zur Ostsee', () => karte.setView(OSTSEE.mitte, OSTSEE.zoom)];
+  else if (weitweg && !weitOk) h = ['Neue Schiffe werden nur rund um die Kartenmitte geladen. Zoome für alle näher heran.', 'OK', () => { weitOk = true; anzeigen(); }];
+  else if (alle && !imBild && Date.now() - bewegt > 6000) h = ['Hier sind gerade keine Schiffe gemeldet.', 'Zu den Kanaren', () => zu(KANAREN)];
   $('hinweis').hidden = !h || !!gewaehlt && innerWidth <= 760;
   if (h) { $('hinweis').firstChild.textContent = h[0]; $('hinweis').lastChild.textContent = h[1]; hinweisTat = h[2]; }
 }
@@ -389,5 +427,5 @@ setInterval(() => { tafel(); const s = folgen && schiffe.get(gewaehlt); if (s) z
 setInterval(anzeigen, 3000);
 setInterval(() => { if (!mqttLive || !stammGeladen) laden(); }, 60000);
 ansicht(); if (hole('zeichen', false)) zeichenAn(true);
-laden(); mqttStart(); weltPruefen();
+laden(); mqttStart(); owStart();
 })();
