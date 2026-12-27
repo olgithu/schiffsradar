@@ -687,8 +687,9 @@ button{cursor:pointer;border:0;background:none}
 #stand.live i{background:#1c9a5b}#stand.fehler i{background:#d0342c}
 #suche{width:100%;height:44px;padding:0 12px;border:1px solid var(--linie);border-radius:4px;background:var(--feld)}
 #suche::placeholder{color:var(--leise);opacity:1}
-#orte{display:flex;gap:8px;margin-top:8px}
-#orte button{flex:1;min-height:44px;border:1px solid var(--linie);border-radius:4px}
+#orte{position:fixed;z-index:11;right:64px;top:calc(144px + env(safe-area-inset-top));overflow:hidden}
+#orte button{display:block;width:120px;min-height:44px;padding:0 14px;text-align:left}
+#orte button+button{border-top:1px solid var(--linie)}
 #orte button:hover{background:var(--feld)}
 #treffer{margin:8px -6px -4px;max-height:290px;overflow:auto}
 #treffer button{display:flex;width:100%;min-height:44px;align-items:center;justify-content:space-between;gap:10px;padding:5px 8px;text-align:left;border-radius:4px}
@@ -734,6 +735,7 @@ dl{margin:0}.liste div{display:flex;justify-content:space-between;gap:14px;paddi
 #knoepfe{right:8px;top:calc(8px + env(safe-area-inset-top))}
 #schiff{position:fixed;z-index:12;left:0;right:0;bottom:0;max-height:52dvh;border-radius:10px 10px 0 0;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
 #knoepfe #filterauf{display:grid}#filter{display:none;right:8px;bottom:28px}#filter.offen{display:block}#filter button{min-height:44px}
+#orte{right:60px;top:calc(140px + env(safe-area-inset-top))}
 #hinweis{top:auto;bottom:40px;width:calc(100vw - 24px);justify-content:space-between}
 }
 </style></head><body>
@@ -742,7 +744,6 @@ dl{margin:0}.liste div{display:flex;justify-content:space-between;gap:14px;paddi
  <section id="kopf" class="flaeche"><h1>Schiffsradar</h1>
   <div id="stand" role="status"><i></i><span>Verbinde …</span></div>
   <input id="suche" type="search" placeholder="Schiff, MMSI, Rufzeichen, Ziel" aria-label="Schiff suchen" autocomplete="off" spellcheck="false">
-  <div id="orte"><button id="kanaren">Kanaren</button><button id="ostsee">Ostsee</button></div>
   <div id="treffer" hidden></div></section>
  <section id="schiff" class="flaeche" aria-label="Schiffsdaten" hidden>
   <header><div><h2></h2><p id="art"><i></i><span></span></p></div><button id="zu" aria-label="Fenster schließen, Route bleibt sichtbar" title="Fenster schließen, Route bleibt sichtbar">×</button></header>
@@ -758,10 +759,12 @@ dl{margin:0}.liste div{display:flex;justify-content:space-between;gap:14px;paddi
  <button id="plus" aria-label="Vergrößern" title="Vergrößern"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
  <button id="minus" aria-label="Verkleinern" title="Verkleinern"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
  <button id="ort" aria-pressed="false" aria-label="Mein Standort" title="Mein Standort"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+ <button id="gebiet" aria-label="Gebiet wählen" title="Gebiet wählen" aria-expanded="false" aria-controls="orte"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></button>
  <button id="zeichen" aria-label="Seezeichen" title="Seezeichen (Tonnen, Leuchtfeuer)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 8h6l2 9H7zM12 8V3M3 20c3-3 6 2 9 0s6-2 9 0"/></svg></button>
  <button id="nacht" aria-label="Nachtansicht" title="Nachtansicht" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z"/></svg></button>
  <button id="filterauf" aria-label="Schiffsarten filtern" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
 </div>
+<div id="orte" class="flaeche" role="group" aria-label="Gebiet wählen" hidden><button id="kanaren">Kanaren</button><button id="ostsee">Ostsee</button></div>
 <div id="filter" class="flaeche" role="group" aria-label="Schiffsarten"></div>
 <div id="hinweis" class="flaeche" hidden><span></span><button></button></div>
 <script>/* @preserve
@@ -1890,7 +1893,12 @@ navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (p.state ==
 let hinweisTat = null, weitOk = false, bewegt = Date.now();
 karte.on('moveend', () => { bewegt = Date.now(); });
 const zu = o => { tafelZu(); folgen = false; $('folgen').setAttribute('aria-pressed', false); karte.setView(o.mitte, o.zoom); };
-$('kanaren').onclick = () => zu(KANAREN); $('ostsee').onclick = () => zu(OSTSEE);
+const orteAuf = an => { $('orte').hidden = !an; $('gebiet').setAttribute('aria-expanded', an); };
+$('gebiet').onclick = () => orteAuf($('orte').hidden);
+$('kanaren').onclick = () => { orteAuf(false); zu(KANAREN); };
+$('ostsee').onclick = () => { orteAuf(false); zu(OSTSEE); };
+addEventListener('pointerdown', e => { if (!e.target.closest('#orte,#gebiet')) orteAuf(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape') orteAuf(false); });
 $('hinweis').querySelector('button').onclick = () => hinweisTat?.();
 function anzeigen() {
   const b = karte.getBounds(), n = {}; let alle = 0, imBild = 0;

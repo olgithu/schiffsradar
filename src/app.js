@@ -540,7 +540,12 @@ navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (p.state ==
 let hinweisTat = null, weitOk = false, bewegt = Date.now();
 karte.on('moveend', () => { bewegt = Date.now(); });
 const zu = o => { tafelZu(); folgen = false; $('folgen').setAttribute('aria-pressed', false); karte.setView(o.mitte, o.zoom); };
-$('kanaren').onclick = () => zu(KANAREN); $('ostsee').onclick = () => zu(OSTSEE);
+const orteAuf = an => { $('orte').hidden = !an; $('gebiet').setAttribute('aria-expanded', an); };
+$('gebiet').onclick = () => orteAuf($('orte').hidden);
+$('kanaren').onclick = () => { orteAuf(false); zu(KANAREN); };
+$('ostsee').onclick = () => { orteAuf(false); zu(OSTSEE); };
+addEventListener('pointerdown', e => { if (!e.target.closest('#orte,#gebiet')) orteAuf(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape') orteAuf(false); });
 $('hinweis').querySelector('button').onclick = () => hinweisTat?.();
 function anzeigen() {
   const b = karte.getBounds(), n = {}; let alle = 0, imBild = 0;
