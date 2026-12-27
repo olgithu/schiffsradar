@@ -695,7 +695,7 @@ button{cursor:pointer;border:0;background:none}
 #treffer button:hover{background:var(--feld)}#treffer span{color:var(--leise);font-size:14px;white-space:nowrap}
 #treffer p{margin:6px 8px;color:var(--leise)}
 #schiff{overflow:auto;padding:14px;min-height:0}
-#schiff header{display:flex;gap:8px;justify-content:space-between;align-items:flex-start}
+#schiff header{position:sticky;top:-14px;margin:-14px -14px 0;padding:14px 14px 6px;background:var(--papier);z-index:1;display:flex;gap:8px;justify-content:space-between;align-items:flex-start}
 #schiff h2{margin:0;font-size:25px;line-height:1.1;font-weight:600;overflow-wrap:anywhere}
 #art{margin:3px 0 0;color:var(--leise)}
 #art i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
@@ -745,7 +745,7 @@ dl{margin:0}.liste div{display:flex;justify-content:space-between;gap:14px;paddi
   <div id="orte"><button id="kanaren">Kanaren</button><button id="ostsee">Ostsee</button></div>
   <div id="treffer" hidden></div></section>
  <section id="schiff" class="flaeche" aria-label="Schiffsdaten" hidden>
-  <header><div><h2></h2><p id="art"><i></i><span></span></p></div><button id="zu" aria-label="Schließen">×</button></header>
+  <header><div><h2></h2><p id="art"><i></i><span></span></p></div><button id="zu" aria-label="Fenster schließen, Route bleibt sichtbar" title="Fenster schließen, Route bleibt sichtbar">×</button></header>
   <dl class="werte" id="werte"></dl>
   <h3>Reise</h3><dl class="liste" id="reise"></dl>
   <p id="reisehinweis" hidden>Durchgezogen: gefahrene Strecke. Gepunktet: Lücke ohne Empfang. Gestrichelt: geschätzter Weg zum Ziel, nicht die echte Planung des Schiffs.</p>
@@ -757,7 +757,7 @@ dl{margin:0}.liste div{display:flex;justify-content:space-between;gap:14px;paddi
 <div id="knoepfe" class="flaeche">
  <button id="plus" aria-label="Vergrößern" title="Vergrößern"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
  <button id="minus" aria-label="Verkleinern" title="Verkleinern"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
- <button id="ort" aria-label="Mein Standort" title="Mein Standort"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+ <button id="ort" aria-pressed="false" aria-label="Mein Standort" title="Mein Standort"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
  <button id="zeichen" aria-label="Seezeichen" title="Seezeichen (Tonnen, Leuchtfeuer)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 8h6l2 9H7zM12 8V3M3 20c3-3 6 2 9 0s6-2 9 0"/></svg></button>
  <button id="nacht" aria-label="Nachtansicht" title="Nachtansicht" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z"/></svg></button>
  <button id="filterauf" aria-label="Schiffsarten filtern" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
@@ -1621,6 +1621,7 @@ function zeichnen() {
       belegt.push(r); stift.strokeText(n, x + 13, y + 4); stift.fillText(n, x + 13, y + 4);
     }
   }
+  ortZeichnen();
 }
 // Nur für das angeklickte Schiff: gefahrene Strecke durchgezogen, geschätzter Weg gestrichelt
 function reiseZeichnen(s, jetzt) {
@@ -1667,7 +1668,7 @@ function trefferBei(p, r) {
   return best;
 }
 const grob = matchMedia('(pointer:coarse)').matches;
-karte.on('click', e => { const s = trefferBei(e.containerPoint, grob ? 24 : 14); waehlen(s?.mmsi ?? null); });
+karte.on('click', e => { const s = trefferBei(e.containerPoint, grob ? 24 : 14); s ? waehlen(s.mmsi) : tafelZu(); });
 karte.on('mousemove', e => {
   const s = trefferBei(e.containerPoint, 14), c = karte.getContainer();
   c.classList.toggle('treffer', !!s); c.title = s ? name(s) : '';
@@ -1748,16 +1749,19 @@ function reiseTafel() {
 $('ganz').onclick = () => {
   const s = schiffe.get(gewaehlt); if (!s || !reise) return;
   folgen = false; $('folgen').setAttribute('aria-pressed', false);
-  const handy = innerWidth <= 760, p = [[s.lat, s.lon], ...(reise.stuecke || []).flat(), ...(reise.weg?.punkte || [])].map(q => [q[0], q[1]]);
-  karte.fitBounds(L.latLngBounds(p), { paddingTopLeft: handy ? [30, 170] : [380, 50], paddingBottomRight: handy ? [80, innerHeight * .52 + 20] : [250, 50], maxZoom: 13 });
+  const handy = innerWidth <= 760; if (handy) tafelZu();      // auf dem Handy Platz für die Karte machen
+  const p = [[s.lat, s.lon], ...(reise.stuecke || []).flat(), ...(reise.weg?.punkte || [])].map(q => [q[0], q[1]]);
+  karte.fitBounds(L.latLngBounds(p), { paddingTopLeft: handy ? [30, 170] : [380, 50], paddingBottomRight: handy ? [70, 60] : [250, 50], maxZoom: 13 });
 };
 
 /* ---------- Schiffstafel ---------- */
 let seeNr = 0;
+// Nur das Fenster schließen: Schiff und Route bleiben markiert, bis ein anderes gewählt wird
+function tafelZu() { $('schiff').hidden = true; anzeigen(); }
 function waehlen(mmsi, hin) {
   gewaehlt = mmsi; folgen = false; $('folgen').setAttribute('aria-pressed', false);
   $('schiff').hidden = !mmsi; neuZeichnen = true; seeNr++;
-  if (reise?.mmsi !== mmsi) reise = null;
+  if (reise?.mmsi !== mmsi || reise.fehler) reise = null;
   const s = mmsi && schiffe.get(mmsi); if (!s) return;
   $('schiff').scrollTop = 0; tafel(); seegang(s, seeNr); if (!reise) reiseLaden(s);
   $('filter').classList.remove('offen'); $('filterauf').setAttribute('aria-expanded', false);
@@ -1765,7 +1769,7 @@ function waehlen(mmsi, hin) {
 }
 // Schiff in den freien Kartenteil rücken, auf dem Handy über die Tafel
 function zeige(s, z = karte.getZoom()) {
-  const versatz = innerWidth <= 760 ? [0, innerHeight * .2] : [-170, 0];
+  const versatz = $('schiff').hidden ? [0, 0] : innerWidth <= 760 ? [0, innerHeight * .2] : [-170, 0];
   karte.setView(karte.unproject(karte.project(koppeln(s, Date.now()), z).add(versatz), z), z);
 }
 function zeilen(ziel, paare) {
@@ -1807,7 +1811,7 @@ async function seegang(s, nr) {
   } catch { p = [['Seegang konnte nicht geladen werden.', ' ']]; }
   if (nr === seeNr) zeilen(ziel, p);
 }
-$('zu').onclick = () => waehlen(null);
+$('zu').onclick = tafelZu;
 $('folgen').onclick = () => { folgen = !folgen; $('folgen').setAttribute('aria-pressed', folgen); const s = schiffe.get(gewaehlt); if (folgen && s) zeige(s); };
 
 /* ---------- Suche ---------- */
@@ -1846,18 +1850,46 @@ for (const [k, [titel, farbe]] of Object.entries(ARTEN)) {
   i.style.setProperty('--f', 'var(--akzent)'); b.append(i, 'Nur fahrende Schiffe'); b.setAttribute('aria-pressed', nurFahrend);
   b.onclick = () => { nurFahrend = !nurFahrend; b.setAttribute('aria-pressed', nurFahrend); merke('fahrend', nurFahrend); neuZeichnen = true; };
   $('filter').append(b); }
-$('filterauf').onclick = () => { waehlen(null); $('filterauf').setAttribute('aria-expanded', $('filter').classList.toggle('offen')); anzeigen(); };
+$('filterauf').onclick = () => { tafelZu(); $('filterauf').setAttribute('aria-expanded', $('filter').classList.toggle('offen')); anzeigen(); };
 $('plus').onclick = () => karte.zoomIn(); $('minus').onclick = () => karte.zoomOut();
 $('nacht').onclick = () => { nacht = !nacht; merke('nacht', nacht); ansicht(); };
 const zeichenAn = an => { an ? seezeichen.addTo(karte) : seezeichen.remove(); $('zeichen').setAttribute('aria-pressed', an); merke('zeichen', an); };
 $('zeichen').onclick = () => zeichenAn(!karte.hasLayer(seezeichen));
-let ortFehler = 0;
-$('ort').onclick = () => karte.locate({ setView: true, maxZoom: 11, timeout: 10000 });
-karte.on('locationerror', () => { ortFehler = Date.now() + 6000; anzeigen(); });
+/* ---------- Eigener Standort (bleibt im Browser, wird nirgends hingeschickt) ---------- */
+let standort = null, wache = null, ortHin = false, ortFehler = null;
+function ortStart(hin) {
+  if (!navigator.geolocation) { ortFehler = 'Dieser Browser gibt keinen Standort weiter.'; return anzeigen(); }
+  ortHin = hin; ortFehler = null;
+  if (hin && standort) { ortHin = false; karte.setView([standort.lat, standort.lon], Math.max(karte.getZoom(), 11)); }
+  if (wache !== null) return;
+  wache = navigator.geolocation.watchPosition(p => {
+    standort = { lat: p.coords.latitude, lon: p.coords.longitude, genau: p.coords.accuracy };
+    ortFehler = null; neuZeichnen = true; $('ort').setAttribute('aria-pressed', true);
+    if (ortHin) { ortHin = false; karte.setView([standort.lat, standort.lon], Math.max(karte.getZoom(), 11)); }
+  }, e => {
+    if (e.code === 1 || !standort) { navigator.geolocation.clearWatch(wache); wache = null; }
+    if (e.code === 1) { standort = null; neuZeichnen = true; $('ort').setAttribute('aria-pressed', false); }
+    if (ortHin) { ortFehler = e.code === 1 ? 'Der Standort ist gesperrt. Erlaube ihn in den Browser-Einstellungen für diese Seite.' : 'Dein Standort wurde nicht gefunden. Versuche es noch einmal.'; anzeigen(); }
+    ortHin = false;
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 });
+}
+function ortZeichnen() {
+  if (!standort) return;
+  const q = karte.latLngToContainerPoint([standort.lat, standort.lon]), blau = '#0b62e0';
+  const r = q.y - karte.latLngToContainerPoint([standort.lat + standort.genau / 111320, standort.lon]).y;
+  stift.beginPath(); stift.arc(q.x, q.y, Math.max(14, Math.min(r, 3000)), 0, 7); stift.fillStyle = blau + '2e'; stift.fill();
+  stift.beginPath(); stift.arc(q.x, q.y, 8, 0, 7); stift.fillStyle = blau; stift.fill(); stift.strokeStyle = '#fff'; stift.lineWidth = 3; stift.stroke();
+  stift.font = '600 14px "Barlow Semi Condensed",sans-serif'; stift.lineWidth = 4; stift.lineJoin = 'round';
+  stift.strokeStyle = nacht ? '#05090b' : '#fff'; stift.fillStyle = nacht ? '#8dbaff' : blau;
+  stift.strokeText('Mein Standort', q.x + 14, q.y + 5); stift.fillText('Mein Standort', q.x + 14, q.y + 5);
+}
+$('ort').onclick = () => ortStart(true);
+// Schon erlaubt? Dann gleich markieren, ohne die Karte zu verschieben
+navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') ortStart(false); }).catch(() => {});
 
 let hinweisTat = null, weitOk = false, bewegt = Date.now();
 karte.on('moveend', () => { bewegt = Date.now(); });
-const zu = o => { waehlen(null); karte.setView(o.mitte, o.zoom); };
+const zu = o => { tafelZu(); folgen = false; $('folgen').setAttribute('aria-pressed', false); karte.setView(o.mitte, o.zoom); };
 $('kanaren').onclick = () => zu(KANAREN); $('ostsee').onclick = () => zu(OSTSEE);
 $('hinweis').querySelector('button').onclick = () => hinweisTat?.();
 function anzeigen() {
@@ -1871,11 +1903,11 @@ function anzeigen() {
   $('stand').className = live ? 'live' : fehler ? 'fehler' : '';
   $('stand').lastChild.textContent = alle ? `${zahl(alle)} ${alle === 1 ? 'Schiff' : 'Schiffe'}, ${zahl(imBild)} im Bild${live ? '' : ' (Verbindung verloren)'}` : fehler && !live ? 'Keine Verbindung' : live ? 'Warte auf Meldungen …' : 'Verbinde …';
   let h = null;
-  if (ortFehler > Date.now()) h = ['Dein Standort ist nicht verfügbar. Prüfe die Standortfreigabe im Browser.', 'OK', () => { ortFehler = 0; anzeigen(); }];
+  if (ortFehler) h = [ortFehler, 'OK', () => { ortFehler = null; anzeigen(); }];
   else if (fehler && !live) h = ['Die Schiffsdaten sind gerade nicht erreichbar.', 'Neu laden', laden];
   else if (weitweg && !weitOk && !gewaehlt) h = ['Neue Schiffe werden nur rund um die Kartenmitte geladen. Zoome für alle näher heran.', 'OK', () => { weitOk = true; anzeigen(); }];
   else if (alle && !imBild && Date.now() - bewegt > 6000) h = ['Hier sind gerade keine Schiffe gemeldet.', 'Zu den Kanaren', () => zu(KANAREN)];
-  $('hinweis').hidden = !h || !!gewaehlt && innerWidth <= 760;
+  $('hinweis').hidden = !h || !$('schiff').hidden && innerWidth <= 760;
   if (h) { $('hinweis').firstChild.textContent = h[0]; $('hinweis').lastChild.textContent = h[1]; hinweisTat = h[2]; }
 }
 function laden() { schnappschuss(); if (!stammGeladen) stammLaden(); }

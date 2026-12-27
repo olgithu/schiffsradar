@@ -31,7 +31,7 @@ button{cursor:pointer;border:0;background:none}
 #treffer button:hover{background:var(--feld)}#treffer span{color:var(--leise);font-size:14px;white-space:nowrap}
 #treffer p{margin:6px 8px;color:var(--leise)}
 #schiff{overflow:auto;padding:14px;min-height:0}
-#schiff header{display:flex;gap:8px;justify-content:space-between;align-items:flex-start}
+#schiff header{position:sticky;top:-14px;margin:-14px -14px 0;padding:14px 14px 6px;background:var(--papier);z-index:1;display:flex;gap:8px;justify-content:space-between;align-items:flex-start}
 #schiff h2{margin:0;font-size:25px;line-height:1.1;font-weight:600;overflow-wrap:anywhere}
 #art{margin:3px 0 0;color:var(--leise)}
 #art i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}

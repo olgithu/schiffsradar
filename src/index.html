@@ -10,7 +10,7 @@
   <div id="orte"><button id="kanaren">Kanaren</button><button id="ostsee">Ostsee</button></div>
   <div id="treffer" hidden></div></section>
  <section id="schiff" class="flaeche" aria-label="Schiffsdaten" hidden>
-  <header><div><h2></h2><p id="art"><i></i><span></span></p></div><button id="zu" aria-label="Schließen">×</button></header>
+  <header><div><h2></h2><p id="art"><i></i><span></span></p></div><button id="zu" aria-label="Fenster schließen, Route bleibt sichtbar" title="Fenster schließen, Route bleibt sichtbar">×</button></header>
   <dl class="werte" id="werte"></dl>
   <h3>Reise</h3><dl class="liste" id="reise"></dl>
   <p id="reisehinweis" hidden>Durchgezogen: gefahrene Strecke. Gepunktet: Lücke ohne Empfang. Gestrichelt: geschätzter Weg zum Ziel, nicht die echte Planung des Schiffs.</p>
@@ -22,7 +22,7 @@
 <div id="knoepfe" class="flaeche">
  <button id="plus" aria-label="Vergrößern" title="Vergrößern"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
  <button id="minus" aria-label="Verkleinern" title="Verkleinern"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
- <button id="ort" aria-label="Mein Standort" title="Mein Standort"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+ <button id="ort" aria-pressed="false" aria-label="Mein Standort" title="Mein Standort"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
  <button id="zeichen" aria-label="Seezeichen" title="Seezeichen (Tonnen, Leuchtfeuer)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 8h6l2 9H7zM12 8V3M3 20c3-3 6 2 9 0s6-2 9 0"/></svg></button>
  <button id="nacht" aria-label="Nachtansicht" title="Nachtansicht" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z"/></svg></button>
  <button id="filterauf" aria-label="Schiffsarten filtern" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
