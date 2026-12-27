@@ -43,6 +43,8 @@ button{cursor:pointer;border:0;background:none}
 dl{margin:0}.liste div{display:flex;justify-content:space-between;gap:14px;padding:3px 0}
 .liste dt{color:var(--leise);flex:none}.liste dd{margin:0;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 #schiff h3{font-size:16px;font-weight:600;margin:14px 0 2px}
+#reisehinweis{margin:4px 0 0;color:var(--leise);font-size:14px}
+#ganz{width:100%;min-height:44px;margin-top:8px;border:1px solid var(--akzent);border-radius:4px;color:var(--akzent);font-weight:600}
 .taten{display:flex;gap:8px;margin-top:14px}
 .taten>*{flex:1;min-height:44px;display:grid;place-items:center;border:1px solid var(--linie);border-radius:4px;color:inherit;text-decoration:none}
 .taten [aria-pressed=true]{background:var(--akzent);color:var(--akzent-text);border-color:var(--akzent)}

@@ -21,7 +21,7 @@ const MID = {};
 const laender = new Intl.DisplayNames(['de'], { type: 'region' });
 const flagge = m => { const c = MID[String(m).slice(0, 3)]; return c ? laender.of(c) : ''; };
 const zahl = (n, d = 0) => n.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
-const sauber = t => String(t ?? '').replace(/@.*$/, '').replace(/\s+/g, ' ').trim();
+const sauber = t => String(t ?? '').replace(/(@|\?{2,}).*$/, '').replace(/\s+/g, ' ').trim();
 const merke = (k, v) => { try { localStorage.setItem('radar.' + k, JSON.stringify(v)); } catch {} };
 const hole = (k, d) => { try { return JSON.parse(localStorage.getItem('radar.' + k)) ?? d; } catch { return d; } };
 
@@ -53,7 +53,7 @@ function position(mmsi, p) {
   if (p.nav != null) s.nav = p.nav;
   const l = s.spur.at(-1);
   if (!l || Math.abs(l[0] - s.lat) + Math.abs(l[1] - s.lon) > 0.0003) {
-    s.spur.push([s.lat, s.lon]); if (s.spur.length > 300) s.spur.shift();
+    s.spur.push([s.lat, s.lon, s.zeit]); if (s.spur.length > 300) s.spur.shift();
   }
   neuZeichnen = true;
 }
@@ -186,7 +186,7 @@ function nennen(t) {
 const blick = hole('blick', KANAREN);
 const karte = L.map('karte', { zoomControl: false, minZoom: 2, maxZoom: 18, worldCopyJump: true }).setView(blick.mitte, blick.zoom);
 karte.attributionControl.setPrefix('');
-karte.attributionControl.addAttribution('Schiffe: <a href="https://openwaters.io/ais/">Open Waters AIS</a>, Fintraffic / digitraffic.fi (CC BY 4.0) · Seegang: Open-Meteo · Karte: <a href="https://openfreemap.org">OpenFreeMap</a>, © OpenMapTiles, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
+karte.attributionControl.addAttribution('Schiffe: <a href="https://openwaters.io/ais/">Open Waters AIS</a>, Fintraffic / digitraffic.fi (CC BY 4.0) · Häfen: NGA World Port Index, UN/LOCODE · Seegang: Open-Meteo · Karte: <a href="https://openfreemap.org">OpenFreeMap</a>, © OpenMapTiles, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
 L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(karte);
 // Eingebaute Küstenlinie: bleibt sichtbar, falls die Grundkarte nicht lädt.
 karte.createPane('kueste').style.zIndex = 150;
@@ -242,9 +242,7 @@ function zeichnen() {
   const rand = nacht ? '#05090b' : '#ffffff', schrift = nacht ? '#e3dccb' : '#17303f';
   const wahl = gewaehlt && schiffe.get(gewaehlt);
   if (wahl) {
-    stift.beginPath();
-    [...wahl.spur, koppeln(wahl, jetzt)].forEach((p, i) => { const q = karte.latLngToContainerPoint(p); i ? stift.lineTo(q.x, q.y) : stift.moveTo(q.x, q.y); });
-    stift.strokeStyle = nacht ? '#e8799f' : '#a3195b'; stift.lineWidth = 2.5; stift.lineJoin = 'round'; stift.stroke();
+    reiseZeichnen(wahl, jetzt);
   }
   for (const s of schiffe.values()) {
     if (s !== wahl && !sichtbar(s)) continue;
@@ -262,6 +260,7 @@ function zeichnen() {
     } else stift.arc(0, 0, 4.2 * k, 0, 7);
     stift.closePath(); stift.fill(); stift.stroke(); stift.restore();
   }
+  if (wahl) reiseMarken(wahl);
   if (z >= 10) {
     stift.font = '600 13px "Barlow Semi Condensed",sans-serif'; stift.lineWidth = 3; stift.strokeStyle = rand; stift.fillStyle = schrift; stift.lineJoin = 'round';
     const belegt = [];
@@ -272,6 +271,34 @@ function zeichnen() {
       belegt.push(r); stift.strokeText(n, x + 13, y + 4); stift.fillText(n, x + 13, y + 4);
     }
   }
+}
+// Nur für das angeklickte Schiff: gefahrene Strecke durchgezogen, geschätzter Weg gestrichelt
+function reiseZeichnen(s, jetzt) {
+  const farbe = nacht ? '#e8799f' : '#a3195b', hier = koppeln(s, jetzt), r = reise?.mmsi === s.mmsi ? reise : null;
+  const linie = (punkte, strich) => {
+    if (punkte.length < 2) return;
+    stift.beginPath(); stift.setLineDash(strich);
+    punkte.forEach((p, i) => { const q = karte.latLngToContainerPoint([p[0], p[1]]); i ? stift.lineTo(q.x, q.y) : stift.moveTo(q.x, q.y); });
+    stift.strokeStyle = nacht ? '#05090bcc' : '#ffffffcc'; stift.lineWidth = 5; stift.stroke();
+    stift.strokeStyle = farbe; stift.lineWidth = 2.5; stift.stroke(); stift.setLineDash([]);
+  };
+  stift.lineJoin = 'round';
+  const alt = r?.stuecke || [], ende = alt.at(-1)?.at(-1)?.[2] || 0;
+  alt.forEach((t, i) => { if (i) linie([alt[i - 1].at(-1), t[0]], [2, 6]); linie(t, []); });
+  const neu = s.spur.filter(p => p[2] > ende);
+  if (r?.fertig || !alt.length) linie([...(alt.length && !r.liegt ? [alt.at(-1).at(-1)] : []), ...neu, hier], []);
+  if (r?.weg) linie([hier, ...r.weg.punkte.slice(1)], [9, 7]);
+}
+function reiseMarken(s) {
+  const farbe = nacht ? '#e8799f' : '#a3195b', r = reise?.mmsi === s.mmsi ? reise : null, alt = r?.stuecke || [];
+  const marke = (p, text, dy) => {
+    const q = karte.latLngToContainerPoint(p);
+    stift.beginPath(); stift.arc(q.x, q.y, 6, 0, 7); stift.fillStyle = nacht ? '#131c22' : '#fff'; stift.fill(); stift.strokeStyle = farbe; stift.lineWidth = 3; stift.stroke();
+    stift.font = '600 14px "Barlow Semi Condensed",sans-serif'; stift.lineWidth = 4; stift.strokeStyle = nacht ? '#05090b' : '#fff'; stift.fillStyle = farbe;
+    stift.strokeText(text, q.x + 11, q.y + dy); stift.fillText(text, q.x + 11, q.y + dy);
+  };
+  if (r?.von && alt.length) marke(alt[0][0].slice(0, 2), 'Von ' + kurz(r.von), -9);
+  if (r?.weg) marke(r.weg.punkte.at(-1), 'Nach ' + kurz(r.nach), 19);
 }
 let letzte = 0;
 (function takt(t) {
@@ -296,13 +323,93 @@ karte.on('mousemove', e => {
   c.classList.toggle('treffer', !!s); c.title = s ? name(s) : '';
 });
 
+/* ---------- Reise des gewählten Schiffs ---------- */
+let reise = null;
+const STD = 3600e3;
+async function reiseLaden(s) {
+  const r = reise = { mmsi: s.mmsi, fertig: false }; zielPlanen(s); reiseTafel();
+  if (!info(s).ziel) await angabenLaden(s);
+  try {
+    if (!await verlauf(r, 7) && r === reise) await verlauf(r, 30);     // lange Überfahrt
+  } catch (e) { r.fehler = true; }
+  r.fertig = true;
+  if (r === reise) { reiseTafel(); neuZeichnen = true; }
+}
+// Ziel und Maße funkt ein Schiff nur alle paar Minuten: fehlen sie, den letzten bekannten Stand holen
+async function angabenLaden(s) {
+  try {
+    const v = (await json('https://ais.openwaters.io/v1/vessels/' + s.mmsi)).properties, e = String(v.eta || '').match(/^(\d+)-(\d+) (\d+):(\d+)/);
+    stammdaten(s.mmsi, { name: sauber(v.name), ruf: sauber(v.callsign), imo: v.imo || undefined, typ: v.type || undefined, ziel: sauber(v.destination),
+      tief: v.draught || undefined, eta: e ? eta(+e[1], +e[2], +e[3], +e[4]) : undefined, masse: v.length ? [v.length, v.beam || 0] : undefined });
+    if (reise?.mmsi === s.mmsi) { zielPlanen(s); tafel(); reiseTafel(); }
+  } catch {}
+}
+async function verlauf(r, tage) {
+  const j = await json(`https://ais.openwaters.io/v1/vessels/${r.mmsi}/track?from=${new Date(Date.now() - tage * 24 * STD).toISOString().slice(0, 19)}Z`);
+  if (r !== reise || j.geometry?.type !== 'LineString') return r !== reise;
+  Object.values(j.attribution || {}).forEach(nennen);
+  const p = j.geometry.coordinates.map((c, i) => [c[1], c[0], Date.parse(j.properties.times[i])]);
+  const luecke = new Set(j.properties.breaks || []);
+  // Hafenaufenthalte: mindestens 15 min im Umkreis von 0,5 sm, höchstens 8 sm vom Hafen
+  const halte = [];
+  for (let i = p.length - 1; i > 0; i--) {
+    let k = i; while (k > 0 && Route.sm(p[k - 1], p[i]) < .5) k--;
+    if (p[i][2] - p[k][2] >= 15 * 60e3) { const h = Route.hafenBei(p[i]); if (h) halte.push([k, i, h]); i = k; }
+    if (halte.length > 1) break;
+  }
+  let bis = p.length, start = 0; r.von = null; r.liegt = null; r.abLuecke = false;
+  const s = schiffe.get(r.mmsi);
+  if (halte[0] && halte[0][1] >= p.length - 2 && s && Route.sm(p[halte[0][1]], [s.lat, s.lon]) < .5) { r.liegt = halte.shift()[2]; r.seit = p[0][2]; bis = null; }
+  const jetzigerHalt = bis === null ? (() => { let k = p.length - 1; while (k > 0 && Route.sm(p[k - 1], p.at(-1)) < .5) k--; return k; })() : p.length - 1;
+  if (r.liegt) r.seit = p[jetzigerHalt][2];
+  if (halte[0]) { start = halte[0][1]; r.von = halte[0][2]; }
+  // Lange Funkstille bei kaum Weg: dort lag das Schiff wohl unbemerkt in einem Hafen
+  for (let i = jetzigerHalt; i > start; i--) {
+    const h = (p[i][2] - p[i - 1][2]) / STD;
+    if (h > 6 && Route.sm(p[i], p[i - 1]) / h < 4) { start = i; r.von = null; r.abLuecke = true; break; }
+  }
+  r.ab = p[start][2]; r.stuecke = [];
+  for (let i = start; i <= jetzigerHalt; i++) { if (i === start || luecke.has(i)) r.stuecke.push([]); r.stuecke.at(-1).push(p[i]); }
+  return !!r.von || r.abLuecke;
+}
+function zielPlanen(s) {
+  const r = reise; if (r?.mmsi !== s.mmsi) return;
+  const hier = [s.lat, s.lon], text = info(s).ziel;
+  if (text !== r.text) { r.text = text; r.nach = Route.ziel(text, hier); r.weg = null; r.geplant = null; }
+  if (!r.nach || r.geplant && Route.sm(r.geplant, hier) < 2) return;
+  const z = [r.nach.lat, r.nach.lon]; r.geplant = hier;
+  r.weg = Route.sm(hier, z) < 3 ? null : Route.weg(hier, z); r.da = !r.weg && Route.sm(hier, z) < 3;
+  neuZeichnen = true;
+}
+const utc = t => new Date(t).toLocaleString('de-DE', { timeZone: 'UTC', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+const kurz = h => h.name.replace(/ De /g, ' de ').replace(/ Del /g, ' del ');
+const hafen = h => kurz(h) + (h.code ? ', ' + laender.of(h.code.slice(0, 2)) : '');
+function dauer(h) { return h < 1 ? Math.round(h * 60) + ' min' : h < 48 ? `${Math.floor(h)} h ${Math.round(h % 1 * 60)} min` : zahl(h / 24, 1) + ' Tage'; }
+function reiseTafel() {
+  const r = reise, s = r && schiffe.get(r.mmsi); if (!s) return;
+  zeilen($('reise'), [
+    ['Von', r.von ? hafen(r.von) : !r.fertig ? 'Wird geladen …' : r.fehler ? 'Verlauf nicht erreichbar' : 'Starthafen nicht erfasst'],
+    [r.von ? 'Abfahrt (UTC)' : 'Aufgezeichnet ab (UTC)', r.fertig && r.stuecke && utc(r.ab)],
+    ['Liegt jetzt in', r.liegt && hafen(r.liegt)], ['Dort seit (UTC)', r.liegt && utc(r.seit)],
+    ['Nach', r.nach ? hafen(r.nach) : r.text ? 'Zielangabe nicht erkannt' : 'Kein Ziel gemeldet'],
+    ['Noch etwa', r.weg ? zahl(r.weg.sm) + ' sm' + (s.sog > 2 ? ', ' + dauer(r.weg.sm / s.sog) : '') : r.da && !r.liegt && 'Am Ziel']]);
+  $('reisehinweis').hidden = !(r.weg || r.stuecke); $('ganz').hidden = !(r.weg || r.stuecke);
+}
+$('ganz').onclick = () => {
+  const s = schiffe.get(gewaehlt); if (!s || !reise) return;
+  folgen = false; $('folgen').setAttribute('aria-pressed', false);
+  const handy = innerWidth <= 760, p = [[s.lat, s.lon], ...(reise.stuecke || []).flat(), ...(reise.weg?.punkte || [])].map(q => [q[0], q[1]]);
+  karte.fitBounds(L.latLngBounds(p), { paddingTopLeft: handy ? [30, 170] : [380, 50], paddingBottomRight: handy ? [80, innerHeight * .52 + 20] : [250, 50], maxZoom: 13 });
+};
+
 /* ---------- Schiffstafel ---------- */
 let seeNr = 0;
 function waehlen(mmsi, hin) {
   gewaehlt = mmsi; folgen = false; $('folgen').setAttribute('aria-pressed', false);
   $('schiff').hidden = !mmsi; neuZeichnen = true; seeNr++;
+  if (reise?.mmsi !== mmsi) reise = null;
   const s = mmsi && schiffe.get(mmsi); if (!s) return;
-  $('schiff').scrollTop = 0; tafel(); seegang(s, seeNr);
+  $('schiff').scrollTop = 0; tafel(); seegang(s, seeNr); if (!reise) reiseLaden(s);
   $('filter').classList.remove('offen'); $('filterauf').setAttribute('aria-expanded', false);
   if (hin) zeige(s, Math.max(karte.getZoom(), 11));
 }
@@ -332,7 +439,7 @@ function tafel() {
     ['Kurs', s.cog == null || !faehrt(s) ? '–' : String(Math.round(s.cog) % 360).padStart(3, '0') + '°'],
     ['Tiefgang', i.tief ? zahl(i.tief, 1) : '–', i.tief ? 'm' : '']]);
   zeilen($('daten'), [
-    ['Status', STATUS[s.nav] || (faehrt(s) ? 'In Fahrt' : 'Liegt still')], ['Ziel', i.ziel],
+    ['Status', STATUS[s.nav] || (faehrt(s) ? 'In Fahrt' : 'Liegt still')], ['Ziel laut Schiff', i.ziel],
     ['Ankunft (UTC)', i.eta && `${i.eta[1]}.${i.eta[0]}.` + (i.eta[2] < 24 && i.eta[3] < 60 ? ` ${String(i.eta[2]).padStart(2, 0)}:${String(i.eta[3]).padStart(2, 0)}` : '')],
     ['Länge × Breite', i.masse && `${i.masse[0]} × ${i.masse[1]} m`], ['Position', `${grad(s.lat, 'N', 'S')}, ${grad(s.lon, 'O', 'W')}`],
     ['Rufzeichen', i.ruf], ['IMO', i.imo && String(i.imo)], ['MMSI', s.mmsi], ['Letzte Meldung', vor(Date.now() - s.zeit)]]);
@@ -416,14 +523,14 @@ function anzeigen() {
   let h = null;
   if (ortFehler > Date.now()) h = ['Dein Standort ist nicht verfügbar. Prüfe die Standortfreigabe im Browser.', 'OK', () => { ortFehler = 0; anzeigen(); }];
   else if (fehler && !live) h = ['Die Schiffsdaten sind gerade nicht erreichbar.', 'Neu laden', laden];
-  else if (weitweg && !weitOk) h = ['Neue Schiffe werden nur rund um die Kartenmitte geladen. Zoome für alle näher heran.', 'OK', () => { weitOk = true; anzeigen(); }];
+  else if (weitweg && !weitOk && !gewaehlt) h = ['Neue Schiffe werden nur rund um die Kartenmitte geladen. Zoome für alle näher heran.', 'OK', () => { weitOk = true; anzeigen(); }];
   else if (alle && !imBild && Date.now() - bewegt > 6000) h = ['Hier sind gerade keine Schiffe gemeldet.', 'Zu den Kanaren', () => zu(KANAREN)];
   $('hinweis').hidden = !h || !!gewaehlt && innerWidth <= 760;
   if (h) { $('hinweis').firstChild.textContent = h[0]; $('hinweis').lastChild.textContent = h[1]; hinweisTat = h[2]; }
 }
 function laden() { schnappschuss(); if (!stammGeladen) stammLaden(); }
 
-setInterval(() => { tafel(); const s = folgen && schiffe.get(gewaehlt); if (s) zeige(s); }, 1000);
+setInterval(() => { tafel(); if (reise) { const g = schiffe.get(reise.mmsi); if (g) { zielPlanen(g); reiseTafel(); } } const s = folgen && schiffe.get(gewaehlt); if (s) zeige(s); }, 1000);
 setInterval(anzeigen, 3000);
 setInterval(() => { if (!mqttLive || !stammGeladen) laden(); }, 60000);
 ansicht(); if (hole('zeichen', false)) zeichenAn(true);
