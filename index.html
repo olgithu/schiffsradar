@@ -1364,7 +1364,7 @@ const MQTT_URL = 'wss://meri.digitraffic.fi:443/mqtt';
 const MAX_ALTER = 30 * 60e3;          // ältere Positionen verschwinden von der Karte
 const OW_URL = 'wss://ais.openwaters.io/v1/stream';
 const OW_FLAECHE = 95;                 // ohne Schlüssel sind 100 Quadratgrad je Abo erlaubt
-const KANAREN = { mitte: [28.3, -15.8], zoom: 8 }, OSTSEE = { mitte: [59.7, 22.5], zoom: 7 };
+const KANAREN = { mitte: [28.3, -15.8], zoom: 8 }, LANZAROTE = { mitte: [28.85, -13.75], zoom: 9 }, OSTSEE = { mitte: [59.7, 22.5], zoom: 7 };
 const ARTEN = {
   fracht: ['Fracht', '#1f8a4c'], tanker: ['Tanker', '#d23b2f'], passagier: ['Passagier', '#2467c9'],
   fischer: ['Fischerei', '#c77700'], arbeit: ['Arbeitsschiffe', '#0f8f9c'],
@@ -1765,7 +1765,7 @@ $('ganz').onclick = () => {
 /* ---------- Schiffstafel ---------- */
 let seeNr = 0;
 // Nur das Fenster schließen: Schiff und Route bleiben markiert, bis ein anderes gewählt wird
-function tafelZu() { $('schiff').hidden = true; anzeigen(); }
+function tafelZu() { $('schiff').hidden = true; if (!$('hinweis').hidden) duennOk = true; anzeigen(); }
 function waehlen(mmsi, hin) {
   gewaehlt = mmsi; folgen = false; $('folgen').setAttribute('aria-pressed', false);
   $('schiff').hidden = !mmsi; neuZeichnen = true; seeNr++;
@@ -1894,7 +1894,7 @@ $('ort').onclick = () => ortStart(true);
 // Schon erlaubt? Dann gleich markieren, ohne die Karte zu verschieben
 navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') ortStart(false); }).catch(() => {});
 
-let hinweisTat = null, weitOk = false, bewegt = Date.now();
+let hinweisTat = null, weitOk = false, duennOk = false, bewegt = Date.now();
 karte.on('moveend', () => { bewegt = Date.now(); });
 const zu = o => { tafelZu(); folgen = false; $('folgen').setAttribute('aria-pressed', false); karte.setView(o.mitte, o.zoom); };
 // Ausklappmenüs der Seitenleiste: höchstens eines offen, ein Klick daneben fährt es ein
@@ -1922,9 +1922,12 @@ function anzeigen() {
   $('stand').className = live ? 'live' : fehler ? 'fehler' : '';
   $('stand').lastChild.textContent = alle ? `${zahl(alle)} ${alle === 1 ? 'Schiff' : 'Schiffe'}, ${zahl(imBild)} im Bild${live ? '' : ' (Verbindung verloren)'}` : fehler && !live ? 'Keine Verbindung' : live ? 'Warte auf Meldungen …' : 'Verbinde …';
   let h = null;
+  const m = karte.getCenter(), duenn = owLive && owKasten && Date.now() - bewegt > 4000 && imBild < 120 && m.lat > 27 && m.lat < 29.6 && m.lng > -18.6 && m.lng < -14.7
+    && ![...schiffe.values()].some(s => frisch(s) && s.lat > 27 && s.lat < 29.6 && s.lon > -18.6 && s.lon < -16);   // bei Teneriffa gar nichts
   if (ortFehler) h = [ortFehler, 'OK', () => { ortFehler = null; anzeigen(); }];
   else if (fehler && !live) h = ['Die Schiffsdaten sind gerade nicht erreichbar.', 'Neu laden', laden];
   else if (weitweg && !weitOk && !gewaehlt) h = ['Neue Schiffe werden nur rund um die Kartenmitte geladen. Zoome für alle näher heran.', 'OK', () => { weitOk = true; anzeigen(); }];
+  else if (duenn && !duennOk && !gewaehlt) h = ['Rund um Teneriffa und Gran Canaria fehlt zurzeit der Empfang: Eine Datenquelle wurde zum 1. Januar 2027 eingestellt.', 'Zu Lanzarote', () => { duennOk = true; zu(LANZAROTE); }];
   else if (alle && !imBild && Date.now() - bewegt > 6000) h = ['Hier sind gerade keine Schiffe gemeldet.', 'Zu den Kanaren', () => zu(KANAREN)];
   $('hinweis').hidden = !h || !$('schiff').hidden && innerWidth <= 760;
   if (h) { $('hinweis').firstChild.textContent = h[0]; $('hinweis').lastChild.textContent = h[1]; hinweisTat = h[2]; }
