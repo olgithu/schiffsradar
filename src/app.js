@@ -67,7 +67,7 @@ const info = s => stamm.get(s.mmsi) || {};
 const art = s => info(s).art || 'sonst';
 const name = s => info(s).name || 'MMSI ' + s.mmsi;
 const faehrt = s => s.sog != null && s.sog >= 0.5;
-const frisch = s => s.zeit > Date.now() - MAX_ALTER;
+const frisch = s => s.hafen ? !s.fort : s.zeit > Date.now() - MAX_ALTER;
 
 // Zwischen zwei Meldungen wird die Position höchstens 3 Minuten mitgekoppelt.
 function koppeln(s, jetzt) {
@@ -182,11 +182,37 @@ function nennen(t) {
   karte.attributionControl.addAttribution(e.innerHTML);
 }
 
+/* ---------- Quelle 3: Hafenliste Teneriffa und Westinseln (Liegeplatz statt Position) ---------- */
+let liste = null, listeZeit = 0, listeLaeuft = false;
+async function hafenLaden() {
+  if (listeLaeuft || Date.now() - listeZeit < 15 * 60e3 || !karte.getBounds().intersects(Hafenliste.GEBIET)) return;
+  listeLaeuft = true; listeZeit = Date.now();
+  try { liste = await Hafenliste.holen(); hafenSetzen(); } catch { listeZeit = Date.now() - 13 * 60e3; }   // in 2 min noch einmal
+  listeLaeuft = false;
+}
+function hafenSetzen() {
+  if (!liste) return;
+  // Wer live funkt, steht schon mit echter Position auf der Karte
+  const live = new Set();
+  for (const s of schiffe.values()) if (!s.hafen && frisch(s)) { const i = info(s); if (i.imo) live.add(i.imo); if (i.name) live.add(Hafenliste.schlicht(i.name)); }
+  const da = new Set();
+  if (Date.now() - liste.stand < 36 * 3600e3) for (const h of Hafenliste.auswerten(liste.text, liste.stand)) {
+    if (live.has(h.imo) || live.has(h.schluessel)) continue;
+    const id = 'hafen:' + h.schluessel; da.add(id);
+    const s = schiffe.get(id) || { mmsi: id, spur: [] };
+    Object.assign(s, { lat: h.lat, lon: h.lon, zeit: liste.stand, sog: null, cog: null, hdg: null, hafen: h, fort: false });
+    schiffe.set(id, s);
+    stamm.set(id, { name: h.name, ruf: h.ruf, imo: h.imo, art: h.art, masse: h.masse, tief: h.tief, ziel: h.nach });
+  }
+  for (const s of schiffe.values()) if (s.hafen && !da.has(s.mmsi)) s.fort = true;
+  neuZeichnen = true; anzeigen();
+}
+
 /* ---------- Karte ---------- */
 const blick = hole('blick', KANAREN);
 const karte = L.map('karte', { zoomControl: false, minZoom: 2, maxZoom: 18, worldCopyJump: true }).setView(blick.mitte, blick.zoom);
 karte.attributionControl.setPrefix('');
-karte.attributionControl.addAttribution('Schiffe: <a href="https://openwaters.io/ais/">Open Waters AIS</a>, Fintraffic / digitraffic.fi (CC BY 4.0) · Häfen: NGA World Port Index, UN/LOCODE · Seegang: Open-Meteo · Karte: <a href="https://openfreemap.org">OpenFreeMap</a>, © OpenMapTiles, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
+karte.attributionControl.addAttribution('Schiffe: <a href="https://openwaters.io/ais/">Open Waters AIS</a>, Fintraffic / digitraffic.fi (CC BY 4.0), <a href="https://ckan.puertosdetenerife.org/dataset/">Autoridad Portuaria de Santa Cruz de Tenerife</a> · Häfen: NGA World Port Index, UN/LOCODE · Seegang: Open-Meteo · Karte: <a href="https://openfreemap.org">OpenFreeMap</a>, © OpenMapTiles, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
 L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(karte);
 // Eingebaute Küstenlinie: bleibt sichtbar, falls die Grundkarte nicht lädt.
 karte.createPane('kueste').style.zIndex = 150;
@@ -258,7 +284,10 @@ function zeichnen() {
       stift.rotate(w * Math.PI / 180); stift.scale(k, k);
       stift.moveTo(0, -11); stift.quadraticCurveTo(5, -5, 5, 1); stift.lineTo(4.2, 9); stift.lineTo(-4.2, 9); stift.lineTo(-5, 1); stift.quadraticCurveTo(-5, -5, 0, -11);
     } else stift.arc(0, 0, 4.2 * k, 0, 7);
-    stift.closePath(); stift.fill(); stift.stroke(); stift.restore();
+    stift.closePath();
+    if (s.hafen) { stift.fillStyle = rand; stift.fill(); stift.strokeStyle = ARTEN[art(s)][1]; stift.lineWidth = 2.4; stift.stroke(); }   // Ring: nur laut Hafenliste
+    else { stift.fill(); stift.stroke(); }
+    stift.restore();
   }
   if (wahl) reiseMarken(wahl);
   if (z >= 10) {
@@ -286,6 +315,7 @@ function reiseZeichnen(s, jetzt) {
   stift.lineJoin = 'round';
   const alt = r?.stuecke || [], ende = alt.at(-1)?.at(-1)?.[2] || 0;
   alt.forEach((t, i) => { if (i) linie([alt[i - 1].at(-1), t[0]], [2, 6]); linie(t, []); });
+  if (r?.her) linie([...r.her.punkte.slice(0, -1), hier], [9, 7]);
   const neu = s.spur.filter(p => p[2] > ende);
   if (r?.fertig || !alt.length) linie([...(alt.length && !r.liegt ? [alt.at(-1).at(-1)] : []), ...neu, hier], []);
   if (r?.weg) linie([hier, ...r.weg.punkte.slice(1)], [9, 7]);
@@ -299,6 +329,7 @@ function reiseMarken(s) {
     stift.strokeText(text, q.x + 11, q.y + dy); stift.fillText(text, q.x + 11, q.y + dy);
   };
   if (r?.von && alt.length) marke(alt[0][0].slice(0, 2), 'Von ' + kurz(r.von), -9);
+  if (r?.her) marke(r.her.punkte[0], 'Von ' + kurz(r.von), -9);
   if (r?.weg) marke(r.weg.punkte.at(-1), 'Nach ' + kurz(r.nach), 19);
 }
 let letzte = 0;
@@ -309,7 +340,7 @@ let letzte = 0;
 karte.on('move zoom resize viewreset', zeichnen);
 karte.on('zoomanim', () => { zoomt = true; zeichnen(); });
 karte.on('zoomend', () => { zoomt = false; zeichnen(); });
-karte.on('moveend', () => { const c = karte.getCenter(); merke('blick', { mitte: [c.lat, c.lng], zoom: karte.getZoom() }); owAbo(); anzeigen(); });
+karte.on('moveend', () => { const c = karte.getCenter(); merke('blick', { mitte: [c.lat, c.lng], zoom: karte.getZoom() }); owAbo(); hafenLaden(); anzeigen(); });
 karte.on('dragstart', () => { if (folgen) { folgen = false; $('folgen').setAttribute('aria-pressed', false); } });
 
 function trefferBei(p, r) {
@@ -329,6 +360,11 @@ let reise = null;
 const STD = 3600e3;
 async function reiseLaden(s) {
   const r = reise = { mmsi: s.mmsi, fertig: false }; zielPlanen(s); reiseTafel();
+  if (s.hafen) {          // Hafenliste: kein Funkverlauf, nur Herkunft und Ziel
+    r.fertig = true; r.von = Route.ziel(s.hafen.von, [s.lat, s.lon]);
+    if (r.von && Route.sm([r.von.lat, r.von.lon], [s.lat, s.lon]) >= 3) r.her = Route.weg([r.von.lat, r.von.lon], [s.lat, s.lon]);
+    reiseTafel(); neuZeichnen = true; return;
+  }
   if (!info(s).ziel) await angabenLaden(s);
   try {
     if (!await verlauf(r, 7) && r === reise) await verlauf(r, 30);     // lange Überfahrt
@@ -383,11 +419,23 @@ function zielPlanen(s) {
   neuZeichnen = true;
 }
 const utc = t => new Date(t).toLocaleString('de-DE', { timeZone: 'UTC', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+const ortszeit = t => new Date(t).toLocaleString('de-DE', { timeZone: 'Atlantic/Canary', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+const REISEHINWEIS = $('reisehinweis').textContent;
 const kurz = h => h.name.replace(/ De /g, ' de ').replace(/ Del /g, ' del ');
 const hafen = h => kurz(h) + (h.code ? ', ' + laender.of(h.code.slice(0, 2)) : '');
 function dauer(h) { return h < 1 ? Math.round(h * 60) + ' min' : h < 48 ? `${Math.floor(h)} h ${Math.round(h % 1 * 60)} min` : zahl(h / 24, 1) + ' Tage'; }
 function reiseTafel() {
   const r = reise, s = r && schiffe.get(r.mmsi); if (!s) return;
+  if (s.hafen) {
+    const h = s.hafen, roh = t => t.toLowerCase().replace(/(^|[\s(-])\p{L}/gu, c => c.toUpperCase());
+    const ohne = t => t ? roh(t) : 'Nicht angegeben';
+    zeilen($('reise'), [
+      ['Von', r.von ? hafen(r.von) : ohne(h.von)], [h.anker ? 'Ankert vor' : 'Liegt in', h.ort], ['Ankunft (Ortszeit)', !h.dauernd && ortszeit(h.an)],
+      ['Abfahrt geplant', h.dauernd ? 'Dauerliegeplatz' : h.ab && ortszeit(h.ab)], ['Nach', r.nach ? hafen(r.nach) : ohne(h.nach)], ['Bis zum Ziel', r.weg && zahl(r.weg.sm) + ' sm']]);
+    $('reisehinweis').textContent = 'Gestrichelt: geschätzter Weg von der Herkunft und zum Ziel, nicht die echte Fahrt.';
+    $('reisehinweis').hidden = $('ganz').hidden = !(r.weg || r.her); return;
+  }
+  $('reisehinweis').textContent = REISEHINWEIS;
   zeilen($('reise'), [
     ['Von', r.von ? hafen(r.von) : !r.fertig ? 'Wird geladen …' : r.fehler ? 'Verlauf nicht erreichbar' : 'Starthafen nicht erfasst'],
     [r.von ? 'Abfahrt (UTC)' : 'Aufgezeichnet ab (UTC)', r.fertig && r.stuecke && utc(r.ab)],
@@ -400,7 +448,7 @@ $('ganz').onclick = () => {
   const s = schiffe.get(gewaehlt); if (!s || !reise) return;
   folgen = false; $('folgen').setAttribute('aria-pressed', false);
   const handy = innerWidth <= 760; if (handy) tafelZu();      // auf dem Handy Platz für die Karte machen
-  const p = [[s.lat, s.lon], ...(reise.stuecke || []).flat(), ...(reise.weg?.punkte || [])].map(q => [q[0], q[1]]);
+  const p = [[s.lat, s.lon], ...(reise.stuecke || []).flat(), ...(reise.her?.punkte || []), ...(reise.weg?.punkte || [])].map(q => [q[0], q[1]]);
   karte.fitBounds(L.latLngBounds(p), { paddingTopLeft: handy ? [30, 70] : [380, 50], paddingBottomRight: handy ? [70, 60] : [90, 50], maxZoom: 13 });
 };
 
@@ -415,7 +463,7 @@ function waehlen(mmsi, hin) {
   const s = mmsi && schiffe.get(mmsi); if (!s) return;
   $('schiff').scrollTop = 0; tafel(); seegang(s, seeNr); if (!reise) reiseLaden(s);
   menue(null);
-  if (hin) zeige(s, Math.max(karte.getZoom(), 11));
+  if (hin) zeige(s, Math.max(karte.getZoom(), s.hafen ? 14 : 11));
 }
 // Schiff in den freien Kartenteil rücken, auf dem Handy über die Tafel
 function zeige(s, z = karte.getZoom()) {
@@ -437,7 +485,14 @@ function tafel() {
   const i = info(s), a = ARTEN[art(s)], t = $('schiff');
   t.querySelector('h2').textContent = name(s);
   $('art').firstChild.style.background = a[1];
-  $('art').lastChild.textContent = [i.typ ? a[0] : 'Schiffsart unbekannt', flagge(s.mmsi)].filter(Boolean).join(', ');
+  $('art').lastChild.textContent = [i.typ || s.hafen && art(s) !== 'sonst' ? a[0] : 'Schiffsart unbekannt', s.hafen ? s.hafen.flagge : flagge(s.mmsi)].filter(Boolean).join(', ');
+  $('fotos').href = 'https://duckduckgo.com/?ia=images&iax=images&q=' + encodeURIComponent(`${i.name || s.mmsi} ${i.imo ? 'IMO ' + i.imo : ''} Schiff`);
+  if (s.hafen) {
+    zeilen($('werte'), [['Länge', i.masse ? String(i.masse[0]) : '–', i.masse ? 'm' : ''], ['Breite', i.masse?.[1] ? String(i.masse[1]) : '–', i.masse?.[1] ? 'm' : ''], ['Tiefgang', i.tief ? zahl(i.tief, 1) : '–', i.tief ? 'm' : '']]);
+    zeilen($('daten'), [['Status', s.fort ? 'Nicht mehr in der Hafenliste' : s.hafen.anker ? 'Vor Anker laut Hafenliste' : 'Im Hafen laut Hafenliste'], ['Liegeplatz', s.hafen.platz], ['Position', 'Ungefähr, kein Funkempfang'],
+      ['Rufzeichen', i.ruf], ['IMO', i.imo && String(i.imo)], ['Stand der Liste (Ortszeit)', ortszeit(s.zeit)]]);
+    return;
+  }
   zeilen($('werte'), [
     ['Fahrt', s.sog == null ? '–' : zahl(s.sog, 1), s.sog == null ? '' : 'kn'],
     ['Kurs', s.cog == null || !faehrt(s) ? '–' : String(Math.round(s.cog) % 360).padStart(3, '0') + '°'],
@@ -447,7 +502,6 @@ function tafel() {
     ['Ankunft (UTC)', i.eta && `${i.eta[1]}.${i.eta[0]}.` + (i.eta[2] < 24 && i.eta[3] < 60 ? ` ${String(i.eta[2]).padStart(2, 0)}:${String(i.eta[3]).padStart(2, 0)}` : '')],
     ['Länge × Breite', i.masse && `${i.masse[0]} × ${i.masse[1]} m`], ['Position', `${grad(s.lat, 'N', 'S')}, ${grad(s.lon, 'O', 'W')}`],
     ['Rufzeichen', i.ruf], ['IMO', i.imo && String(i.imo)], ['MMSI', s.mmsi], ['Letzte Meldung', vor(Date.now() - s.zeit)]]);
-  $('fotos').href = 'https://duckduckgo.com/?ia=images&iax=images&q=' + encodeURIComponent(`${i.name || s.mmsi} ${i.imo ? 'IMO ' + i.imo : ''} Schiff`);
 }
 async function seegang(s, nr) {
   const ziel = $('see'); zeilen(ziel, [['Wird geladen …', ' ']]);
@@ -500,6 +554,7 @@ for (const [k, [titel, farbe]] of Object.entries(ARTEN)) {
   i.style.setProperty('--f', 'var(--akzent)'); b.append(i, 'Nur fahrende Schiffe'); b.setAttribute('aria-pressed', nurFahrend);
   b.onclick = () => { nurFahrend = !nurFahrend; b.setAttribute('aria-pressed', nurFahrend); merke('fahrend', nurFahrend); neuZeichnen = true; };
   $('filter').append(b); }
+{ const p = document.createElement('p'); p.textContent = 'Ring: liegt laut Hafenliste im Hafen, Position ungefähr'; $('filter').append(p); }
 $('plus').onclick = () => karte.zoomIn(); $('minus').onclick = () => karte.zoomOut();
 $('nacht').onclick = () => { nacht = !nacht; merke('nacht', nacht); ansicht(); };
 const zeichenAn = an => { an ? seezeichen.addTo(karte) : seezeichen.remove(); $('zeichen').setAttribute('aria-pressed', an); merke('zeichen', an); };
@@ -564,12 +619,12 @@ function anzeigen() {
   $('stand').className = live ? 'live' : fehler ? 'fehler' : '';
   $('stand').lastChild.textContent = alle ? `${zahl(alle)} ${alle === 1 ? 'Schiff' : 'Schiffe'}, ${zahl(imBild)} im Bild${live ? '' : ' (Verbindung verloren)'}` : fehler && !live ? 'Keine Verbindung' : live ? 'Warte auf Meldungen …' : 'Verbinde …';
   let h = null;
-  const m = karte.getCenter(), duenn = owLive && owKasten && Date.now() - bewegt > 4000 && imBild < 120 && m.lat > 27 && m.lat < 29.6 && m.lng > -18.6 && m.lng < -14.7
-    && ![...schiffe.values()].some(s => frisch(s) && s.lat > 27 && s.lat < 29.6 && s.lon > -18.6 && s.lon < -16);   // bei Teneriffa gar nichts
+  const m = karte.getCenter(), duenn = owLive && owKasten && Date.now() - bewegt > 4000 && m.lat > 27 && m.lat < 29.6 && m.lng > -18.6 && m.lng < -14.7
+    && [...schiffe.values()].filter(s => !s.hafen && frisch(s) && s.lat > 27 && s.lat < 29.6 && s.lon > -18.6 && s.lon < -16).length < 5;   // bei Teneriffa kaum Funkempfang
   if (ortFehler) h = [ortFehler, 'OK', () => { ortFehler = null; anzeigen(); }];
   else if (fehler && !live) h = ['Die Schiffsdaten sind gerade nicht erreichbar.', 'Neu laden', laden];
   else if (weitweg && !weitOk && !gewaehlt) h = ['Neue Schiffe werden nur rund um die Kartenmitte geladen. Zoome für alle näher heran.', 'OK', () => { weitOk = true; anzeigen(); }];
-  else if (duenn && !duennOk && !gewaehlt) h = ['Rund um Teneriffa und Gran Canaria fehlt zurzeit der Empfang: Eine Datenquelle wurde zum 1. Januar 2027 eingestellt.', 'Zu Lanzarote', () => { duennOk = true; zu(LANZAROTE); }];
+  else if (duenn && !duennOk && !gewaehlt) h = [liste ? 'Um Teneriffa und Gran Canaria fehlt zurzeit der Live-Empfang. Ringe zeigen Schiffe, die laut Hafenliste im Hafen liegen.' : 'Um Teneriffa und Gran Canaria fehlt zurzeit der Live-Empfang.', 'Zu Lanzarote', () => { duennOk = true; zu(LANZAROTE); }];
   else if (alle && !imBild && Date.now() - bewegt > 6000) h = ['Hier sind gerade keine Schiffe gemeldet.', 'Zu den Kanaren', () => zu(KANAREN)];
   $('hinweis').hidden = !h || !$('schiff').hidden && innerWidth <= 760;
   if (h) { $('hinweis').firstChild.textContent = h[0]; $('hinweis').lastChild.textContent = h[1]; hinweisTat = h[2]; }
@@ -578,7 +633,8 @@ function laden() { schnappschuss(); if (!stammGeladen) stammLaden(); }
 
 setInterval(() => { tafel(); if (reise) { const g = schiffe.get(reise.mmsi); if (g) { zielPlanen(g); reiseTafel(); } } const s = folgen && schiffe.get(gewaehlt); if (s) zeige(s); }, 1000);
 setInterval(anzeigen, 3000);
+setInterval(() => { hafenLaden(); hafenSetzen(); }, 30000);
 setInterval(() => { if (!mqttLive || !stammGeladen) laden(); }, 60000);
 ansicht(); if (hole('zeichen', false)) zeichenAn(true);
-laden(); mqttStart(); owStart();
+laden(); mqttStart(); owStart(); hafenLaden();
 })();

@@ -5,6 +5,10 @@ ESQLY|Playa Blanca|28.859|-13.832||1
 ESQFU|Corralejo|28.741|-13.862||1
 |Morro Jable|28.050|-14.361|MORROJABLE|1
 |Agaete|28.100|-15.711|LAS NIEVES|1
+|Arinaga|27.845|-15.397||1
+|Salinetas|27.974|-15.375||1
+|Playa de Santiago|28.026|-17.197||1
+|Valle Gran Rey|28.080|-17.333|VUELTAS|1
 ISTHH|Thorlakshofn|63.850|-21.367||1
 ISGRI|Grindavik|63.833|-22.433||1
 ISSAN|Sandgerdi|64.033|-22.717|Sandgerdhi|1
@@ -2176,7 +2180,7 @@ PTFNC|Funchal|32.633|-16.917||1
 ESSPC|Santa Cruz De La Palma|28.683|-17.750||1
 ESSCT|Santa Cruz De Tenerife|28.467|-16.233|TENERIFE|1
 ESLPA|Las Palmas|28.150|-15.417||1
-ESFUE|Puerto Del Rosario|28.500|-13.850||1
+ESFUE|Puerto Del Rosario|28.500|-13.850|DEL ROSARIO|1
 ESACE|Arrecife|28.950|-13.533|Puerto Arrecife|1
 ESHUV|Huelva|37.250|-6.950||1
 ESSVQ|Sevilla|37.367|-6.000|Seville|1

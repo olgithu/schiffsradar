@@ -11,6 +11,6 @@ const js = t => t.replace(/<\/script/gi, '<\\/script').replace(/^\/\/# sourceMap
 const css = n('leaflet/dist/leaflet.css').replace(/url\(images[^)]*\)/g, 'none');
 writeFileSync('schiffsradar.html', s('index.html')
   .replace('/*CSS*/', () => schrift + css + n('maplibre-gl/dist/maplibre-gl.css') + s('style.css'))
-  .replace('/*LIBS*/', () => js(n('leaflet/dist/leaflet.js') + '\n;' + n('maplibre-gl/dist/maplibre-gl.js') + '\n;' + n('@maplibre/maplibre-gl-leaflet/leaflet-maplibre-gl.js') + '\n;' + n('mqtt/dist/mqtt.min.js') + `\n;const LAND=${land},NETZ=${netz},HAEFEN=${JSON.stringify(s('haefen.txt'))};\n` + s('route.js')))
+  .replace('/*LIBS*/', () => js(n('leaflet/dist/leaflet.js') + '\n;' + n('maplibre-gl/dist/maplibre-gl.js') + '\n;' + n('@maplibre/maplibre-gl-leaflet/leaflet-maplibre-gl.js') + '\n;' + n('mqtt/dist/mqtt.min.js') + `\n;const LAND=${land},NETZ=${netz},HAEFEN=${JSON.stringify(s('haefen.txt'))};\n` + s('route.js') + s('hafenliste.js')))
   .replace('/*APP*/', () => js(s('app.js'))));
 copyFileSync('schiffsradar.html', 'index.html');   // Startseite für GitHub Pages
